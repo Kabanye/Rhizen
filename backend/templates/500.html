@@ -1,0 +1,76 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}Server error · RHIZEN{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  body {
+    background: #0F1512;
+    color: #F2EFE6;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .rz-err {
+    max-width: 480px;
+    text-align: center;
+    padding: 24px;
+  }
+  .rz-err-num {
+    font-size: 120px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    margin: 0;
+    color: #E06A5E;
+  }
+  .rz-err-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.25em;
+    color: #A8B5A9;
+    margin: 0 0 12px;
+  }
+  .rz-err h1 {
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0 0 12px;
+  }
+  .rz-err p {
+    font-size: 14px;
+    color: #A8B5A9;
+    line-height: 1.6;
+    margin: 0 0 24px;
+  }
+  .rz-err a {
+    display: inline-block;
+    padding: 10px 20px;
+    background: #4FA37A;
+    color: #0F1512;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 500;
+  }
+</style>
+{% endblock %}
+
+{% block branding %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+
+{% block content %}
+<div class="rz-err">
+  <div class="rz-err-num">500</div>
+  <div class="rz-err-label">Server error</div>
+  <h1>Something went wrong.</h1>
+  <p>
+    An unexpected error occurred on the server. The team has been notified.
+    Try again in a moment, or go back to the admin home.
+  </p>
+  <a href="/admin/">← Admin home</a>
+</div>
+{% endblock %}

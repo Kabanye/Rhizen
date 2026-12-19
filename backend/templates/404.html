@@ -1,0 +1,204 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}Page not found · RHIZEN{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  :root {
+    --primary: #2F6B4F;
+    --primary-fg: #F2EFE6;
+    --bg: #F7F5EF;
+    --surface: #FFFFFF;
+    --surface-2: #EDEAE0;
+    --border: #D9D4C5;
+    --text: #1A231E;
+    --text-muted: #5C6B60;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0F1512;
+      --surface: #1A231E;
+      --surface-2: #243029;
+      --border: #2E3B34;
+      --text: #F2EFE6;
+      --text-muted: #A8B5A9;
+    }
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  #header {
+    background: #1A231E;
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+  }
+
+  #header a {
+    color: var(--primary-fg);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-decoration: none;
+    font-size: 15px;
+  }
+
+  #header a::before {
+    content: "● ";
+    color: #4FA37A;
+    margin-right: 6px;
+  }
+
+  .rz-404 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100vh - 56px);
+    padding: 24px;
+  }
+
+  .rz-404-inner {
+    max-width: 520px;
+    text-align: center;
+  }
+
+  .rz-404-num {
+    font-size: 140px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    margin: 0;
+    background: linear-gradient(180deg, var(--primary) 0%, transparent 130%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .rz-404-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.25em;
+    color: var(--text-muted);
+    margin: 0 0 12px;
+  }
+
+  .rz-404-headline {
+    font-size: 28px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    color: var(--text);
+  }
+
+  .rz-404-text {
+    font-size: 14px;
+    color: var(--text-muted);
+    line-height: 1.6;
+    margin: 0 0 28px;
+  }
+
+  .rz-404-text code {
+    background: var(--surface-2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  .rz-404-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .rz-404-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: all 0.15s;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+
+  .rz-404-btn-primary {
+    background: var(--primary);
+    color: var(--primary-fg);
+  }
+
+  .rz-404-btn-primary:hover {
+    background: #255840;
+  }
+
+  .rz-404-btn-outline {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+  }
+
+  .rz-404-btn-outline:hover {
+    border-color: var(--primary);
+  }
+
+  .rz-404-links {
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .rz-404-links a {
+    color: var(--primary);
+    text-decoration: underline;
+    margin: 0 8px;
+  }
+</style>
+{% endblock %}
+
+{% block branding %}
+<h1 id="site-name">
+  <a href="/admin/">RHIZEN Admin</a>
+</h1>
+{% endblock %}
+
+{% block content %}
+<div class="rz-404">
+  <div class="rz-404-inner">
+    <div class="rz-404-num">404</div>
+    <div class="rz-404-label">Page not found</div>
+    <h1 class="rz-404-headline">This field is empty.</h1>
+    <p class="rz-404-text">
+      We couldn't find <code>{{ request_path }}</code>. It may have been
+      moved, or the link is incomplete.
+    </p>
+    <div class="rz-404-actions">
+      <a href="javascript:history.back()" class="rz-404-btn rz-404-btn-outline">
+        ← Go back
+      </a>
+      <a href="/admin/" class="rz-404-btn rz-404-btn-primary">
+        ← Admin home
+      </a>
+    </div>
+    <div class="rz-404-links">
+      Try these instead:
+      <a href="/api/docs/">API docs</a>
+      <a href="/admin/">Admin</a>
+      <a href="http://localhost:5173/">Frontend</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block nav-sidebar %}{% endblock %}

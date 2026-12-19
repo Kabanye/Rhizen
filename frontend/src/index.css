@@ -1,0 +1,30 @@
+@import "./styles/tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Focus rings — visible on both themes */
+*:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Theme-aware logo — light theme uses logo-light.svg, dark uses logo-dark.svg */
+.logo-themed {
+  background-image: url("/logo-light.svg");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: left center;
+}
+[data-theme="dark"] .logo-themed {
+  background-image: url("/logo-dark.svg");
+}

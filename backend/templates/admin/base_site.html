@@ -1,0 +1,124 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} · RHIZEN Admin{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  :root {
+    --primary: #2F6B4F;
+    --secondary: #1A231E;
+    --accent: #4FA37A;
+    --primary-fg: #F2EFE6;
+    --header-color: #F2EFE6;
+    --header-branding-color: #4FA37A;
+    --button-bg: #2F6B4F;
+    --button-hover-bg: #255840;
+    --default-button-bg: #2F6B4F;
+    --default-button-hover-bg: #255840;
+    --link-fg: #2F6B4F;
+    --link-hover-color: #255840;
+    --link-selected-fg: #4FA37A;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --primary: #4FA37A;
+      --secondary: #0F1512;
+      --accent: #4FA37A;
+      --link-fg: #4FA37A;
+      --link-hover-color: #5FB88A;
+      --header-branding-color: #4FA37A;
+      --button-bg: #2F6B4F;
+      --button-hover-bg: #3D7A5C;
+    }
+  }
+
+  #header {
+    background: #1A231E;
+    color: #F2EFE6;
+  }
+  #header a:link, #header a:visited {
+    color: #F2EFE6;
+  }
+
+  /* Logo + brand text lockup */
+  #branding h1 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #F2EFE6;
+  }
+  #branding h1 a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #F2EFE6;
+    text-decoration: none;
+  }
+  #branding .rhizen-admin-logo {
+    height: 32px;
+    width: auto;
+    display: block;
+  }
+  #branding .rhizen-admin-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+  #branding .rhizen-admin-name small {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    color: #A8B5A9;
+    margin-top: 2px;
+  }
+
+  .module h2, .module caption, .inline-group h2 {
+    background: #2F6B4F;
+    color: #F2EFE6;
+  }
+  .module h2 a:link, .module h2 a:visited {
+    color: #F2EFE6;
+  }
+
+  .nav-sidebar .current-app .section:link,
+  .nav-sidebar .current-app .section:visited {
+    color: #4FA37A;
+  }
+  .nav-sidebar .current-model {
+    background: rgba(79, 163, 122, 0.12);
+  }
+
+  div.breadcrumbs {
+    background: #1A231E;
+    color: #A8B5A9;
+  }
+  div.breadcrumbs a {
+    color: #4FA37A;
+  }
+</style>
+{% endblock %}
+
+{% block branding %}
+<h1 id="site-name">
+  <a href="{% url 'admin:index' %}">
+    <img
+      src="{% static 'admin/img/rhizen-logo.svg' %}"
+      alt="RHIZEN"
+      class="rhizen-admin-logo"
+    />
+    <span class="rhizen-admin-name">
+      RHIZEN
+      <small>Administration</small>
+    </span>
+  </a>
+</h1>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
