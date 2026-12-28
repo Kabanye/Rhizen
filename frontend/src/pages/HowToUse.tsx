@@ -1,6 +1,6 @@
 import LegalLayout from "../components/LegalLayout";
 import { Link } from "react-router-dom";
-import { ScanLine, Microscope, History, ShieldCheck } from "lucide-react";
+import { ScanLine, Microscope, ShieldCheck } from "lucide-react";
 
 export default function HowToUse() {
   return (

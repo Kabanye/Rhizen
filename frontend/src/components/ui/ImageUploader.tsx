@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Upload, Camera, X, Image as ImageIcon } from "lucide-react";
 
 type Props = {

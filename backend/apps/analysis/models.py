@@ -5,6 +5,17 @@ from django.utils import timezone
 from apps.crops.models import Crop
 
 
+# Friendly names for the raw model_version strings.
+# Update this map when you add a new provider — one line per model.
+MODEL_DISPLAY_MAP = {
+    "nvidia/nemotron-3.5-super-vl-120b-a12b": "NVIDIA Nemotron 120B VL",
+    "glm-4.6v-flash": "Z.ai GLM-4.6V Flash",
+    "qwen/qwen3.8-27b": "Groq Qwen 3.8 27B",   # ← was qwen3.6
+    "meta-llama/Llama-Vision-Free": "Together Llama Vision",
+    "gemini-2.5-flash-lite": "Google Gemini 2.5 Flash Lite",
+}
+
+
 class AnalysisQuerySet(models.QuerySet):
     def alive(self):
         return self.filter(deleted_at__isnull=True)
@@ -68,6 +79,20 @@ class Analysis(models.Model):
             models.Index(fields=["user", "-created_at"]),
             models.Index(fields=["deleted_at"]),
         ]
+
+    @property
+    def model_display(self) -> str:
+        """
+        Friendly model name for the UI.
+        Falls back to the last path segment of the raw ID if unknown.
+        """
+        if not self.model_version:
+            return ""
+        if self.model_version in MODEL_DISPLAY_MAP:
+            return MODEL_DISPLAY_MAP[self.model_version]
+        # Unknown model — take the last segment (after /) and trim to 40 chars
+        tail = self.model_version.split("/")[-1]
+        return tail[:40]
 
     def soft_delete(self):
         self.deleted_at = timezone.now()

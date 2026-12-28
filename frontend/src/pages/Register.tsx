@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import api from "../lib/api";
 import { ThemeToggle } from "../theme/ThemeProvider";
+import { useToast } from "../components/ui/Toast";
 
 const ROOTS = [
   { d: "M -10 690 C 80 640, 120 560, 200 520 S 330 430, 410 300", w: 2.4, delay: 0 },
@@ -56,17 +57,22 @@ export default function Register() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const toast = useToast();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setErr(null);
 
     if (password !== password2) {
-      setErr("Passwords do not match");
+      const msg = "Passwords do not match";
+      setErr(msg);
+      toast.warning(msg, "Check your password");
       return;
     }
     if (password.length < 8) {
-      setErr("Password must be at least 8 characters");
+      const msg = "Password must be at least 8 characters";
+      setErr(msg);
+      toast.warning(msg, "Password too short");
       return;
     }
 
@@ -85,9 +91,13 @@ export default function Register() {
       });
       localStorage.setItem("rhizen_access", data.access);
       localStorage.setItem("rhizen_refresh", data.refresh);
+      sessionStorage.removeItem("rhizen_welcomed");
+      toast.success("Account created — welcome to RHIZEN", "Registration complete");
       navigate("/dashboard", { replace: true });
     } catch (e: any) {
-      setErr(flattenError(e));
+      const msg = flattenError(e);
+      setErr(msg);
+      toast.error(msg, "Registration failed");
     } finally {
       setLoading(false);
     }
@@ -122,7 +132,6 @@ export default function Register() {
         @media (prefers-reduced-motion: reduce) { .rhizen-root, .rhizen-rise { animation: none; } .rhizen-root { stroke-dashoffset: 0; } }
       `}</style>
 
-      {/* Ambient tint */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -132,7 +141,6 @@ export default function Register() {
         }}
       />
 
-      {/* Unified split card */}
       <div className="relative z-10 w-full max-w-5xl rounded-[32px] overflow-hidden border border-border bg-surface shadow-[0_30px_80px_-30px_rgba(0,0,0,0.25)] dark:shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)] grid grid-cols-1 lg:grid-cols-[1fr_1.05fr] min-h-[700px]">
         {/* LEFT: Brand pane */}
         <section className="relative overflow-hidden hidden lg:flex flex-col justify-between p-10 text-sidebar-text">
@@ -218,11 +226,7 @@ export default function Register() {
             <ThemeToggle />
           </div>
 
-          <form
-            onSubmit={submit}
-            className="w-full max-w-sm mx-auto space-y-5"
-            aria-busy={loading}
-          >
+          <form onSubmit={submit} className="w-full max-w-sm mx-auto space-y-5" aria-busy={loading}>
             {/* Mobile brand */}
             <div className="lg:hidden flex items-center gap-3 rhizen-rise rhizen-rise-1 pr-16">
               <div className="w-11 h-11 rounded-xl bg-bg border border-border grid place-items-center shrink-0">
@@ -267,7 +271,7 @@ export default function Register() {
               </p>
             </div>
 
-            {/* Error */}
+            {/* Error banner */}
             <div aria-live="polite">
               {err && (
                 <div
@@ -464,10 +468,7 @@ export default function Register() {
               <span className="h-px flex-1 bg-border" />
               <span className="text-xs text-text-muted whitespace-nowrap">
                 Already have an account?{" "}
-                <Link
-                  to="/login"
-                  className="text-primary font-medium hover:underline"
-                >
+                <Link to="/login" className="text-primary font-medium hover:underline">
                   Sign in
                 </Link>
               </span>
@@ -479,17 +480,11 @@ export default function Register() {
               <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>
                 By continuing you agree to our{" "}
-                <Link
-                  to="/terms"
-                  className="text-primary underline hover:no-underline"
-                >
+                <Link to="/terms" className="text-primary underline hover:no-underline">
                   Terms
                 </Link>{" "}
                 and{" "}
-                <Link
-                  to="/privacy"
-                  className="text-primary underline hover:no-underline"
-                >
+                <Link to="/privacy" className="text-primary underline hover:no-underline">
                   Privacy Policy
                 </Link>
                 .

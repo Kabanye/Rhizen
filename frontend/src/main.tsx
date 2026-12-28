@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider, createBrowserRouter, Navigate } from "react-router-dom";
 import "./index.css";
 import { ThemeProvider } from "./theme/ThemeProvider";
+import { ToastProvider } from "./components/ui/Toast";
 import RequireAuth from "./app/RequireAuth";
 import Shell from "./app/Shell";
 import Login from "./pages/Login";
@@ -13,6 +14,7 @@ import Detect from "./pages/Detect";
 import History from "./pages/History";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
+import Notifications from "./pages/Notifications";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import HowToUse from "./pages/HowToUse";
@@ -43,6 +45,7 @@ const router = createBrowserRouter([
           { path: "history", element: <History /> },
           { path: "profile", element: <Profile /> },
           { path: "settings", element: <Settings /> },
+          { path: "notifications", element: <Notifications /> },
         ],
       },
     ],
@@ -53,7 +56,9 @@ const router = createBrowserRouter([
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </ThemeProvider>
   </StrictMode>
 );

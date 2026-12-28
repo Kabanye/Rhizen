@@ -1,19 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   ScanLine,
   Microscope,
   History as HistoryIcon,
-  Inbox,
   TrendingUp,
-  CheckCircle2,
-  AlertTriangle,
   Activity,
   ArrowRight,
   Calendar,
 } from "lucide-react";
-import api from "../lib/api";
+import api, { fixMediaUrl } from "../lib/api";
 import ActivityFeed, { type AuditEntry } from "../components/ui/ActivityFeed";
+import ErrorBanner from "../components/ui/ErrorBanner";
+import { useResource } from "../lib/useResource";
+import { useToast } from "../components/ui/Toast";
 
 type Analysis = {
   id: number;
@@ -24,6 +24,8 @@ type Analysis = {
   created_at: string;
   image_url?: string | null;
 };
+
+type Me = { first_name?: string; full_name?: string };
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -41,37 +43,55 @@ function todayLabel(): string {
 }
 
 export default function Dashboard() {
-  const [items, setItems] = useState<Analysis[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [me, setMe] = useState<{ first_name?: string; full_name?: string } | null>(null);
-  const [audit, setAudit] = useState<AuditEntry[]>([]);
-  const [auditLoading, setAuditLoading] = useState(true);
+  const toast = useToast();
 
+  const {
+    data: items,
+    loading,
+    error,
+    reload,
+  } = useResource<Analysis[]>(
+    () => api.get("/analyses/").then((r) => r.data.results ?? r.data),
+    []
+  );
+
+  const { data: me } = useResource<Me>(
+    () => api.get("/auth/me/").then((r) => r.data),
+    []
+  );
+
+  const {
+    data: audit,
+    loading: auditLoading,
+  } = useResource<AuditEntry[]>(
+    () => api.get("/audit/me/").then((r) => r.data.results ?? r.data),
+    []
+  );
+
+  // Welcome toast — shown once per browser session
   useEffect(() => {
-    api
-      .get("/analyses/")
-      .then((r) => setItems(r.data.results ?? r.data))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-
-    api.get("/auth/me/").then((r) => setMe(r.data)).catch(() => {});
-
-    api
-      .get("/audit/me/")
-      .then((r) => setAudit(r.data.results ?? r.data))
-      .catch(() => setAudit([]))
-      .finally(() => setAuditLoading(false));
+    const welcomed = sessionStorage.getItem("rhizen_welcomed");
+    if (!welcomed) {
+      sessionStorage.setItem("rhizen_welcomed", "1");
+      setTimeout(() => {
+        toast.info(
+          "Upload a crop photo to identify or check for disease",
+          "Welcome to RHIZEN"
+        );
+      }, 600);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const total = items.length;
-  const identifyCount = items.filter((i) => i.analysis_type === "identify").length;
-  const detectCount = items.filter((i) => i.analysis_type === "detect").length;
-  const completed = items.filter((i) => i.status === "completed").length;
-  const inconclusive = items.filter((i) => i.status === "inconclusive").length;
-  const failed = items.filter((i) => i.status === "failed").length;
-  const recent = items.slice(0, 5);
+  const list = items ?? [];
+  const total = list.length;
+  const identifyCount = list.filter((i) => i.analysis_type === "identify").length;
+  const detectCount = list.filter((i) => i.analysis_type === "detect").length;
+  const completed = list.filter((i) => i.status === "completed").length;
+  const inconclusive = list.filter((i) => i.status === "inconclusive").length;
+  const failed = list.filter((i) => i.status === "failed").length;
+  const recent = list.slice(0, 5);
 
-  // Success rate = completed / (completed + inconclusive + failed)
   const settled = completed + inconclusive + failed;
   const successRate = settled > 0 ? Math.round((completed / settled) * 100) : 0;
 
@@ -79,7 +99,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6 max-w-6xl">
-      {/* ── Greeting header ───────────────────────────────────── */}
+      {/* Greeting header */}
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
           {greeting()}
@@ -91,39 +111,59 @@ export default function Dashboard() {
         </p>
       </div>
 
-      {/* ── Stat cards ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard
-          label="Total analyses"
-          value={total}
-          hint={total === 0 ? "Upload your first image" : `${identifyCount} identify · ${detectCount} detect`}
-          loading={loading}
-          bar={total > 0 ? 100 : 0}
-          barTone="primary"
+      {/* Error state — the whole dashboard failed to load */}
+      {error && (
+        <ErrorBanner
+          title="Couldn't load your dashboard"
+          message={error}
+          onRetry={reload}
+          retrying={loading}
         />
-        <StatCard
-          label="Completed"
-          value={completed}
-          hint={settled > 0 ? `${successRate}% of settled results` : "No results yet"}
-          loading={loading}
-          bar={settled > 0 ? successRate : 0}
-          barTone="success"
-        />
-        <StatCard
-          label="Needs attention"
-          value={inconclusive + failed}
-          hint={
-            inconclusive + failed === 0
-              ? "Nothing to review"
-              : `${inconclusive} inconclusive · ${failed} failed`
-          }
-          loading={loading}
-          bar={settled > 0 ? Math.round(((inconclusive + failed) / settled) * 100) : 0}
-          barTone="warning"
-        />
-      </div>
+      )}
 
-      {/* ── Quick actions strip ────────────────────────────────── */}
+      {/* Stats — hidden during error to avoid showing misleading 0s */}
+      {!error && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <StatCard
+            label="Total analyses"
+            value={total}
+            hint={
+              total === 0
+                ? "Upload your first image"
+                : `${identifyCount} identify · ${detectCount} detect`
+            }
+            loading={loading}
+            bar={total > 0 ? 100 : 0}
+            barTone="primary"
+          />
+          <StatCard
+            label="Completed"
+            value={completed}
+            hint={settled > 0 ? `${successRate}% of settled results` : "No results yet"}
+            loading={loading}
+            bar={settled > 0 ? successRate : 0}
+            barTone="success"
+          />
+          <StatCard
+            label="Needs attention"
+            value={inconclusive + failed}
+            hint={
+              inconclusive + failed === 0
+                ? "Nothing to review"
+                : `${inconclusive} inconclusive · ${failed} failed`
+            }
+            loading={loading}
+            bar={
+              settled > 0
+                ? Math.round(((inconclusive + failed) / settled) * 100)
+                : 0
+            }
+            barTone="warning"
+          />
+        </div>
+      )}
+
+      {/* Quick actions — always available even when data errors */}
       <div className="rounded-2xl border border-border bg-surface overflow-hidden">
         <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -169,8 +209,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ── Empty state (first-time users) ─────────────────────── */}
-      {!loading && items.length === 0 && (
+      {/* Empty state — only when actually empty AND no error */}
+      {!loading && !error && total === 0 && (
         <div className="rounded-2xl border border-border bg-surface p-8 relative overflow-hidden">
           <div
             className="absolute -top-16 -right-16 w-48 h-48 rounded-full opacity-[0.06]"
@@ -206,8 +246,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ── Recent analyses ────────────────────────────────────── */}
-      {!loading && items.length > 0 && (
+      {/* Recent analyses */}
+      {!loading && !error && total > 0 && (
         <div className="rounded-2xl border border-border bg-surface overflow-hidden">
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
             <div>
@@ -224,56 +264,59 @@ export default function Dashboard() {
             </Link>
           </div>
           <ul className="divide-y divide-border">
-            {recent.map((it) => (
-              <li
-                key={it.id}
-                className="px-5 py-3 flex items-center justify-between gap-3 text-sm hover:bg-surface-2/50 transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {it.image_url ? (
-                    <img
-                      src={it.image_url}
-                      alt=""
-                      className="w-10 h-10 rounded-md object-cover border border-border shrink-0"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-md bg-surface-2 border border-border shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-medium ${
-                          it.analysis_type === "identify"
-                            ? "bg-primary/10 text-primary"
-                            : "bg-accent/15 text-accent"
-                        }`}
-                      >
-                        {it.analysis_type}
-                      </span>
-                      <span className="truncate text-text font-medium">
-                        {it.predicted_label || "—"}
-                      </span>
-                    </div>
-                    <div className="text-xs text-text-muted mt-0.5">
-                      {new Date(it.created_at).toLocaleString()}
+            {recent.map((it) => {
+              const thumb = fixMediaUrl(it.image_url);
+              return (
+                <li
+                  key={it.id}
+                  className="px-5 py-3 flex items-center justify-between gap-3 text-sm hover:bg-surface-2/50 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt=""
+                        className="w-10 h-10 rounded-md object-cover border border-border shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-md bg-surface-2 border border-border shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-medium ${
+                            it.analysis_type === "identify"
+                              ? "bg-primary/10 text-primary"
+                              : "bg-accent/15 text-accent"
+                          }`}
+                        >
+                          {it.analysis_type}
+                        </span>
+                        <span className="truncate text-text font-medium">
+                          {it.predicted_label || "—"}
+                        </span>
+                      </div>
+                      <div className="text-xs text-text-muted mt-0.5">
+                        {new Date(it.created_at).toLocaleString()}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-text-muted font-mono text-xs tabular-nums">
-                    {it.confidence_score != null
-                      ? `${(it.confidence_score * 100).toFixed(0)}%`
-                      : "—"}
-                  </span>
-                  <StatusBadge status={it.status} />
-                </div>
-              </li>
-            ))}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-text-muted font-mono text-xs tabular-nums">
+                      {it.confidence_score != null
+                        ? `${(it.confidence_score * 100).toFixed(0)}%`
+                        : "—"}
+                    </span>
+                    <StatusBadge status={it.status} />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
 
-      {/* ── Recent activity (audit log timeline) ───────────────── */}
+      {/* Recent activity */}
       <div className="rounded-2xl border border-border bg-surface overflow-hidden">
         <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -295,10 +338,14 @@ export default function Dashboard() {
           </Link>
         </div>
         <ActivityFeed
-          items={audit}
+          items={audit ?? []}
           loading={auditLoading}
           limit={6}
-          emptyText="No activity yet. Sign-ins and scans will appear here."
+          emptyText={
+            error
+              ? "Activity unavailable — server unreachable."
+              : "No activity yet. Sign-ins and scans will appear here."
+          }
         />
       </div>
     </div>

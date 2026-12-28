@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.diseases",
     "apps.analysis",
     "apps.audit",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -110,6 +111,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_RATES": {
+        # Auth-sensitive actions — low limits
+        "check_availability": "30/min",
+        "profile_update": "10/min",
+        "change_password": "5/min",
+        "delete_account": "5/hour",
+    },
 }
 
 SIMPLE_JWT = {

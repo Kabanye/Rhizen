@@ -15,7 +15,8 @@ urlpatterns = [
     path("api/v1/", include("apps.diseases.urls")),
     path("api/v1/", include("apps.analysis.urls")),
     path("api/v1/", include("apps.audit.urls")),
+    path("api/v1/", include("apps.notifications.urls")),
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+# Always serve media — even when DEBUG=False (dev convenience)
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

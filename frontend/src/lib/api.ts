@@ -4,11 +4,21 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
  * Base URL for API calls.
  * - Local dev:   VITE_API_URL is unset → uses relative /api/v1 → Vite proxy → localhost:8000
  * - Production:  VITE_API_URL set (Vercel env) → full URL of the Render API
+ *
+ * Accepts either:
+ *   VITE_API_URL=https://rhizen-api.onrender.com
+ *   VITE_API_URL=https://rhizen-api.onrender.com/api/v1
+ * Both resolve to the same baseURL.
  */
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "";
+const RAW_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").trim();
+const API_ORIGIN = RAW_API_URL
+  .replace(/\/+$/, "")          // strip trailing slashes
+  .replace(/\/api\/v1$/i, "");  // strip /api/v1 if the user included it
+
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api/v1` : "/api/v1";
 
 const api = axios.create({
-  baseURL: API_BASE ? `${API_BASE}/api/v1` : "/api/v1",
+  baseURL: API_BASE,
 });
 
 // ── Attach the access token to every request ────────────────
@@ -27,8 +37,8 @@ async function refreshAccessToken(): Promise<string | null> {
   const refresh = localStorage.getItem("rhizen_refresh");
   if (!refresh) return null;
   try {
-    const refreshURL = API_BASE
-      ? `${API_BASE}/api/v1/auth/refresh/`
+    const refreshURL = API_ORIGIN
+      ? `${API_ORIGIN}/api/v1/auth/refresh/`
       : "/api/v1/auth/refresh/";
     // Use bare axios (no interceptors) so we don't recurse
     const { data } = await axios.post(
@@ -96,7 +106,7 @@ api.interceptors.response.use(
  */
 export function fixMediaUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (API_BASE) return url; // prod — absolute URL from Render API
+  if (API_ORIGIN) return url; // prod — absolute URL from Render API
   return url.replace(/^https?:\/\/[^/]+(?=\/media\/)/, ""); // dev — strip localhost
 }
 

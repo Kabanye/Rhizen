@@ -10,7 +10,11 @@ import httpx
 from openai import OpenAI
 from PIL import Image
 
-MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+# ── Providers ────────────────────────────────────────────────
+NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+GROQ_MODEL = "qwen/qwen3.8-27b"
+ZAI_MODEL = "glm-4.6v-flash"
+
 
 SYNONYMS = {
     "ncld": "northern corn leaf blight",
@@ -26,23 +30,52 @@ SYNONYMS = {
 
 CONF_SCORE = {"low": 0.3, "medium": 0.6, "high": 0.9}
 
-_client = None
+_nvidia_client = None
+_zai_client = None
+_groq_client = None
 
 
-def _get_client():
-    global _client
-    if _client is None:
-        key = os.environ.get("NVIDIA_API_KEY", "")
-        _client = OpenAI(
+def _get_nvidia_client():
+    global _nvidia_client
+    if _nvidia_client is None:
+        _nvidia_client = OpenAI(
             base_url="https://integrate.api.nvidia.com/v1",
-            api_key=key,
+            api_key=os.environ.get("NVIDIA_API_KEY", ""),
             http_client=httpx.Client(
                 trust_env=False,
                 timeout=60.0,
                 headers={"User-Agent": "NVIDIA-NIM-Client/1.0"},
             ),
         )
-    return _client
+    return _nvidia_client
+
+
+def _get_zai_client():
+    global _zai_client
+    if _zai_client is None:
+        _zai_client = OpenAI(
+            base_url="https://api.z.ai/api/paas/v4/",
+            api_key=os.environ.get("ZAI_API_KEY", ""),
+            http_client=httpx.Client(
+                trust_env=False,
+                timeout=60.0,
+            ),
+        )
+    return _zai_client
+
+
+def _get_groq_client():
+    global _groq_client
+    if _groq_client is None:
+        _groq_client = OpenAI(
+            base_url="https://api.groq.com/openai/v1",
+            api_key=os.environ.get("GROQ_API_KEY", ""),
+            http_client=httpx.Client(
+                trust_env=False,
+                timeout=60.0,
+            ),
+        )
+    return _groq_client
 
 
 class AIServiceError(Exception):
@@ -168,11 +201,27 @@ def _parse(content: str) -> dict | None:
     return None
 
 
-def _ask(image_b64: str, prompt: str, schema: dict, name: str, strict: bool = True):
-    client = _get_client()
-    resp = client.chat.completions.create(
-        model=MODEL,
-        messages=[
+def _ask(
+    image_b64: str,
+    prompt: str,
+    schema: dict,
+    name: str,
+    strict: bool = True,
+    provider: str = "nvidia",
+):
+    if provider == "zai":
+        client = _get_zai_client()
+        model = ZAI_MODEL
+    elif provider == "groq":
+        client = _get_groq_client()
+        model = GROQ_MODEL
+    else:
+        client = _get_nvidia_client()
+        model = NVIDIA_MODEL
+
+    kwargs = {
+        "model": model,
+        "messages": [
             {
                 "role": "user",
                 "content": [
@@ -184,13 +233,26 @@ def _ask(image_b64: str, prompt: str, schema: dict, name: str, strict: bool = Tr
                 ],
             }
         ],
-        max_tokens=1024,
-        temperature=0,
-        response_format={
-            "type": "json_schema",
-            "json_schema": {"name": name, "schema": schema, "strict": strict},
-        },
-    )
+        "max_tokens": 1024,
+        "temperature": 0,
+    }
+    # Try to enforce JSON schema — if the provider rejects it, retry without
+    try:
+        resp = client.chat.completions.create(
+            **kwargs,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": name, "schema": schema, "strict": strict},
+            },
+        )
+    except Exception as e:
+        err_str = str(e).lower()
+        if "response_format" in err_str or "json_schema" in err_str or "400" in err_str:
+            print(f"[AI] {provider} rejected response_format — retrying without it")
+            resp = client.chat.completions.create(**kwargs)
+        else:
+            raise
+
     msg = resp.choices[0].message
     raw = msg.content or ""
     if not raw:
@@ -199,40 +261,56 @@ def _ask(image_b64: str, prompt: str, schema: dict, name: str, strict: bool = Tr
         ).get("reasoning_content")
         if isinstance(reasoning, str) and reasoning:
             raw = reasoning
-    print(f"[AI] {name} raw ({len(raw)} chars): {raw[:300]}")
+    print(f"[AI] {name} ({provider}) raw ({len(raw)} chars): {raw[:300]}")
     return _parse(raw), raw
 
 
-def _ask_with_retry(
+def _ask_with_fallback(
     image_b64: str,
     prompt: str,
     schema: dict,
     name: str,
     strict: bool = True,
-    max_attempts: int = 3,
 ):
-    last_exc = None
-    for attempt in range(max_attempts):
+    """
+    Try NVIDIA → Groq → Z.ai. Return the first success.
+    """
+    providers = [
+        ("nvidia", NVIDIA_MODEL, _get_nvidia_client),
+        ("groq", GROQ_MODEL, _get_groq_client),
+        ("zai", ZAI_MODEL, _get_zai_client),
+    ]
+
+    last_error = None
+    for provider, model, get_client in providers:
+        # Skip providers with no key
+        if not get_client().api_key:
+            print(f"[AI] {provider} skipped — no API key")
+            continue
+
         try:
-            return _ask(image_b64, prompt, schema, name, strict=strict)
+            parsed, raw = _ask(image_b64, prompt, schema, name, strict=strict, provider=provider)
+            return parsed, raw, model
         except Exception as e:
-            err_str = str(e)
-            is_503 = (
-                "503" in err_str
-                or "content safety screening" in err_str.lower()
-                or "temporarily unavailable" in err_str.lower()
-            )
-            if not is_503:
-                raise
-            last_exc = e
-            if attempt < max_attempts - 1:
-                wait = (2 ** attempt) + random.uniform(0, 1)
-                print(
-                    f"[AI] 503 from NVIDIA — retrying in {wait:.1f}s "
-                    f"(attempt {attempt + 2}/{max_attempts})"
+            err_str = str(e).lower()
+            # Decide if we should try the next provider
+            should_fallback = any(
+                k in err_str
+                for k in (
+                    "503", "content safety screening", "temporarily unavailable",
+                    "timeout", "connect", "410", "429", "401", "authentication",
+                    "rate limit", "too many requests",
                 )
-                time.sleep(wait)
-    raise last_exc
+            )
+            if not should_fallback:
+                raise
+            last_error = e
+            print(f"[AI] {provider} unavailable ({type(e).__name__}) — trying next provider")
+
+    # All providers failed
+    raise AIServiceError(
+        f"All AI providers failed. Last error: {type(last_error).__name__}: {str(last_error)[:200]}"
+    )
 
 
 def _has_unnegated_symptom(symptoms: str) -> bool:
@@ -257,26 +335,30 @@ def _has_unnegated_symptom(symptoms: str) -> bool:
     return False
 
 
+# ── Main entry ────────────────────────────────────────────────
 def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None = None) -> dict:
     if analysis_type not in {"identify", "detect"}:
         raise AIServiceError("unknown analysis_type")
-    if not _get_client().api_key:
-        raise AIServiceError("NVIDIA_API_KEY not set")
+    if not any(c.api_key for c in [_get_nvidia_client(), _get_zai_client(), _get_groq_client()]):
+        raise AIServiceError("No AI provider keys set. Add NVIDIA_API_KEY, ZAI_API_KEY, or GROQ_API_KEY.")
 
     img = _prepare_image(image_bytes)
+    model_used = NVIDIA_MODEL
 
     try:
         # Stage 1 — plant? which crop?
         crop = _canon(crop_hint) if crop_hint else ""
         if not crop or analysis_type == "identify":
-            parsed, raw = _ask_with_retry(img, CROP_PROMPT, _crop_schema(), "CropId")
+            parsed, raw, model_used = _ask_with_fallback(
+                img, CROP_PROMPT, _crop_schema(), "CropId"
+            )
             if not parsed:
-                return _unclear(raw)
+                return _unclear(raw, model_used=model_used)
             if not parsed.get("is_plant"):
                 return {
                     "label": "Not a crop",
                     "confidence": 0.0,
-                    "model_version": MODEL,
+                    "model_version": model_used,
                     "crop": None,
                     "status": None,
                     "confidence_level": None,
@@ -291,11 +373,16 @@ def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None 
 
             if analysis_type == "identify":
                 if not crop or crop_conf == "low":
-                    return _unclear(raw, crop=crop or None, confidence_level=crop_conf)
+                    return _unclear(
+                        raw,
+                        crop=crop or None,
+                        confidence_level=crop_conf,
+                        model_used=model_used,
+                    )
                 return {
                     "label": crop,
                     "confidence": CONF_SCORE[crop_conf],
-                    "model_version": MODEL,
+                    "model_version": model_used,
                     "crop": crop,
                     "status": None,
                     "confidence_level": crop_conf,
@@ -305,10 +392,10 @@ def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None 
                 }
 
             if not crop:
-                return _unclear(raw)
+                return _unclear(raw, model_used=model_used)
 
         # Stage 2 — diagnose
-        d, raw = _ask_with_retry(
+        d, raw, model_used = _ask_with_fallback(
             img,
             _diagnosis_prompt(crop),
             _diagnosis_schema(),
@@ -327,7 +414,7 @@ def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None 
                 f'"condition": "name or empty", "causal_agent": "name or empty", '
                 f'"alternatives": [], "confidence": "low|medium|high"}}'
             )
-            d, raw = _ask_with_retry(
+            d, raw, model_used = _ask_with_fallback(
                 img,
                 retry_prompt,
                 _diagnosis_schema(),
@@ -339,24 +426,25 @@ def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None 
         raise AIServiceError(f"VLM timeout: {e}")
     except httpx.ConnectError as e:
         raise AIServiceError(f"VLM connect error: {e}")
+    except AIServiceError:
+        raise
     except Exception as e:
         import traceback
         traceback.print_exc()
-        err_str = str(e)
+        err_str = str(e).lower()
         if (
             "503" in err_str
-            or "content safety screening" in err_str.lower()
-            or "temporarily unavailable" in err_str.lower()
+            or "content safety screening" in err_str
+            or "temporarily unavailable" in err_str
         ):
             raise AIServiceError(
-                "The AI service is temporarily unavailable (NVIDIA content-safety "
-                "screening is down). Try again in a minute."
+                "The AI service is temporarily unavailable. Try again in a minute."
             )
         raise AIServiceError(f"{type(e).__name__}: {e}")
 
     if not d:
         print("[AI] Stage 2 retry also failed — returning Unclear")
-        return _unclear(raw, crop=crop)
+        return _unclear(raw, crop=crop, model_used=model_used)
 
     status = (d.get("status") or "unclear").lower()
     if status not in {
@@ -402,7 +490,7 @@ def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None 
     return {
         "label": label,
         "confidence": CONF_SCORE[conf],
-        "model_version": MODEL,
+        "model_version": model_used,
         "crop": crop,
         "status": status,
         "confidence_level": conf,
@@ -412,11 +500,11 @@ def analyze_image(analysis_type: str, image_bytes: bytes, crop_hint: str | None 
     }
 
 
-def _unclear(raw: str = "", crop: str | None = None, **kw) -> dict:
+def _unclear(raw: str = "", crop: str | None = None, model_used: str | None = None, **kw) -> dict:
     return {
         "label": "Unclear",
         "confidence": 0.0,
-        "model_version": MODEL,
+        "model_version": model_used or NVIDIA_MODEL,
         "crop": crop,
         "status": None,
         "confidence_level": None,

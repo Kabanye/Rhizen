@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import api from "../lib/api";
 import { ThemeToggle } from "../theme/ThemeProvider";
+import { useToast } from "../components/ui/Toast";
 
 const ROOTS = [
   { d: "M -10 690 C 80 640, 120 560, 200 520 S 330 430, 410 300", w: 2.4, delay: 0 },
@@ -50,6 +51,7 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/dashboard";
+  const toast = useToast();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -63,9 +65,14 @@ export default function Login() {
       });
       localStorage.setItem("rhizen_access", data.access);
       localStorage.setItem("rhizen_refresh", data.refresh);
+      // Reset the welcome flag so Dashboard shows the welcome toast fresh
+      sessionStorage.removeItem("rhizen_welcomed");
+      toast.success("Signed in successfully", "Welcome back");
       navigate(from, { replace: true });
     } catch (error) {
-      setErr(errorMessage(error));
+      const msg = errorMessage(error);
+      setErr(msg);
+      toast.error(msg, "Sign in failed");
       setLoading(false);
     }
   }
@@ -113,7 +120,6 @@ export default function Login() {
         }
       `}</style>
 
-      {/* Ambient background tint */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -123,17 +129,14 @@ export default function Login() {
         }}
       />
 
-      {/* ── ONE UNIFIED SPLIT CARD ─────────────────────────────── */}
       <div className="relative z-10 w-full max-w-5xl rounded-[32px] overflow-hidden border border-border bg-surface shadow-[0_30px_80px_-30px_rgba(0,0,0,0.25)] dark:shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)] grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] min-h-[660px]">
-        {/* ── LEFT PANE: Brand + visual ──────────────────────── */}
+        {/* LEFT PANE */}
         <section className="relative overflow-hidden hidden lg:flex flex-col justify-between p-10 text-sidebar-text">
-          {/* Dark background image */}
           <div
             className="absolute inset-0 bg-cover bg-center"
             style={{ backgroundImage: "url('/login-bg.jpg')" }}
             aria-hidden="true"
           />
-          {/* Dark overlay to make white text crisp */}
           <div
             className="absolute inset-0"
             style={{
@@ -142,7 +145,6 @@ export default function Login() {
             }}
             aria-hidden="true"
           />
-          {/* Root system */}
           <svg
             aria-hidden="true"
             className="absolute inset-0 w-full h-full pointer-events-none"
@@ -166,15 +168,9 @@ export default function Login() {
           </svg>
 
           <div className="relative z-10 flex flex-col justify-between h-full">
-            {/* Brand lockup */}
             <div className="flex items-center gap-3.5 rhizen-rise rhizen-rise-1">
               <div className="w-14 h-14 rounded-2xl bg-white/[0.06] border border-white/10 grid place-items-center backdrop-blur-sm shrink-0">
-                <img
-                  src="/logo-dark.svg"
-                  alt=""
-                  aria-hidden="true"
-                  className="h-10 w-auto"
-                />
+                <img src="/logo-dark.svg" alt="" aria-hidden="true" className="h-10 w-auto" />
               </div>
               <div>
                 <div className="text-[26px] font-extrabold tracking-[0.14em] text-white leading-none">
@@ -186,7 +182,6 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Headline */}
             <div className="space-y-4 max-w-[420px] rhizen-rise rhizen-rise-2">
               <h2 className="text-[40px] xl:text-[44px] font-semibold leading-[1.05] tracking-tight text-white">
                 See what the land
@@ -199,21 +194,11 @@ export default function Login() {
               </p>
             </div>
 
-            {/* Feature pills + trust badge */}
             <div className="space-y-6 rhizen-rise rhizen-rise-3">
               <div className="grid grid-cols-3 gap-2">
-                <FeaturePill
-                  icon={<Sprout className="w-4 h-4" />}
-                  title="Identify crops"
-                />
-                <FeaturePill
-                  icon={<ShieldCheck className="w-4 h-4" />}
-                  title="Spot diseases"
-                />
-                <FeaturePill
-                  icon={<Activity className="w-4 h-4" />}
-                  title="Track history"
-                />
+                <FeaturePill icon={<Sprout className="w-4 h-4" />} title="Identify crops" />
+                <FeaturePill icon={<ShieldCheck className="w-4 h-4" />} title="Spot diseases" />
+                <FeaturePill icon={<Activity className="w-4 h-4" />} title="Track history" />
               </div>
 
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-[11px] text-sidebar-muted">
@@ -226,18 +211,13 @@ export default function Login() {
           </div>
         </section>
 
-        {/* ── RIGHT PANE: Login form ──────────────────────────── */}
+        {/* RIGHT PANE */}
         <section className="relative flex flex-col justify-center p-6 sm:p-8 lg:p-10">
-          {/* Theme toggle — inside the right pane top-right */}
           <div className="absolute top-5 right-5 z-20">
             <ThemeToggle />
           </div>
 
-          <form
-            onSubmit={submit}
-            className="w-full max-w-sm mx-auto space-y-6"
-            aria-busy={loading}
-          >
+          <form onSubmit={submit} className="w-full max-w-sm mx-auto space-y-6" aria-busy={loading}>
             {/* Mobile brand */}
             <div className="lg:hidden flex items-center gap-3 rhizen-rise rhizen-rise-1 pr-16">
               <div className="w-11 h-11 rounded-xl bg-bg border border-border grid place-items-center shrink-0">
@@ -282,7 +262,7 @@ export default function Login() {
               </p>
             </div>
 
-            {/* Error */}
+            {/* Error banner */}
             <div aria-live="polite">
               {err && (
                 <div
@@ -297,10 +277,7 @@ export default function Login() {
             {/* Fields */}
             <div className="space-y-4 rhizen-rise rhizen-rise-2">
               <div>
-                <label
-                  htmlFor="identifier"
-                  className="block text-xs font-medium text-text-muted mb-1.5"
-                >
+                <label htmlFor="identifier" className="block text-xs font-medium text-text-muted mb-1.5">
                   Email or username
                 </label>
                 <div className="relative">
@@ -325,10 +302,7 @@ export default function Login() {
               </div>
 
               <div>
-                <label
-                  htmlFor="password"
-                  className="block text-xs font-medium text-text-muted mb-1.5"
-                >
+                <label htmlFor="password" className="block text-xs font-medium text-text-muted mb-1.5">
                   Password
                 </label>
                 <div className="relative">
@@ -392,10 +366,7 @@ export default function Login() {
               <span className="h-px flex-1 bg-border" />
               <span className="text-xs text-text-muted whitespace-nowrap">
                 New to RHIZEN?{" "}
-                <Link
-                  to="/register"
-                  className="text-primary font-medium hover:underline"
-                >
+                <Link to="/register" className="text-primary font-medium hover:underline">
                   Create an account
                 </Link>
               </span>
@@ -407,17 +378,11 @@ export default function Login() {
               <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>
                 By signing in you agree to our{" "}
-                <Link
-                  to="/terms"
-                  className="text-primary underline hover:no-underline"
-                >
+                <Link to="/terms" className="text-primary underline hover:no-underline">
                   Terms
                 </Link>{" "}
                 and{" "}
-                <Link
-                  to="/privacy"
-                  className="text-primary underline hover:no-underline"
-                >
+                <Link to="/privacy" className="text-primary underline hover:no-underline">
                   Privacy Policy
                 </Link>
                 .

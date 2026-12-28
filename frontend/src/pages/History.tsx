@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Trash2, ScanLine, Microscope, Inbox, AlertTriangle, X } from "lucide-react";
-import api from "../lib/api";
+import api, { fixMediaUrl } from "../lib/api";
+import { useResource } from "../lib/useResource";
+import ErrorBanner from "../components/ui/ErrorBanner";
+import { useToast } from "../components/ui/Toast";
 
 type Analysis = {
   id: number;
@@ -11,32 +14,39 @@ type Analysis = {
   confidence_score: number | null;
   status: string;
   created_at: string;
+  model_display?: string;
 };
 
 export default function History() {
-  const [items, setItems] = useState<Analysis[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    data: itemsRaw,
+    loading,
+    error,
+    reload,
+  } = useResource<Analysis[]>(
+    () => api.get("/analyses/").then((r) => r.data.results ?? r.data),
+    []
+  );
+
+  const items = itemsRaw ?? [];
+
   const [deleting, setDeleting] = useState<number | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [removeErr, setRemoveErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .get("/analyses/")
-      .then((r) => setItems(r.data.results ?? r.data))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, []);
+  const toast = useToast();
 
   async function remove(id: number) {
     setDeleting(id);
     setRemoveErr(null);
     try {
       await api.delete(`/analyses/${id}/`);
-      setItems((prev) => prev.filter((i) => i.id !== id));
+      reload();
       setConfirmId(null);
+      toast.success("Analysis deleted", "Removed from your history");
     } catch {
-      setRemoveErr("Could not delete the analysis. Try again.");
+      const msg = "Could not delete the analysis. Try again.";
+      setRemoveErr(msg);
+      toast.error(msg, "Delete failed");
     } finally {
       setDeleting(null);
     }
@@ -44,6 +54,7 @@ export default function History() {
 
   return (
     <div className="max-w-6xl space-y-6">
+      {/* Header */}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">History</h1>
@@ -67,6 +78,7 @@ export default function History() {
         </div>
       </div>
 
+      {/* Delete action error — inline (action-specific, not page-level) */}
       {removeErr && (
         <div
           role="alert"
@@ -77,6 +89,17 @@ export default function History() {
         </div>
       )}
 
+      {/* Page-level error — server unreachable / failed to load */}
+      {error && (
+        <ErrorBanner
+          title="Couldn't load your history"
+          message={error}
+          onRetry={reload}
+          retrying={loading}
+        />
+      )}
+
+      {/* Loading skeleton */}
       {loading ? (
         <div className="rounded-lg border border-border bg-surface p-6 animate-pulse space-y-3">
           <div className="h-4 bg-surface-2 rounded w-1/4" />
@@ -84,7 +107,8 @@ export default function History() {
           <div className="h-4 bg-surface-2 rounded w-full" />
           <div className="h-4 bg-surface-2 rounded w-3/4" />
         </div>
-      ) : items.length === 0 ? (
+      ) : error ? null : items.length === 0 ? (
+        /* Empty state — only when load succeeded AND no items */
         <div className="rounded-lg border border-border bg-surface p-12 text-center">
           <Inbox className="w-10 h-10 text-text-muted mx-auto mb-3 opacity-60" />
           <p className="text-sm font-medium text-text">No analyses yet</p>
@@ -107,6 +131,7 @@ export default function History() {
           </div>
         </div>
       ) : (
+        /* Data — real table */
         <div className="rounded-lg border border-border bg-surface overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-surface-2 text-text-muted text-xs uppercase tracking-wider">
@@ -121,76 +146,86 @@ export default function History() {
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => (
-                <tr
-                  key={it.id}
-                  className="border-t border-border hover:bg-surface-2/40 transition-colors"
-                >
-                  <td className="px-4 py-2.5">
-                    {it.image_url ? (
-                      <img
-                        src={it.image_url}
-                        alt=""
-                        className="w-10 h-10 rounded-md object-cover border border-border"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-md bg-surface-2 border border-border" />
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-                      {it.analysis_type === "identify" ? (
-                        <ScanLine className="w-3.5 h-3.5 text-primary" />
+              {items.map((it) => {
+                const thumb = fixMediaUrl(it.image_url);
+                return (
+                  <tr
+                    key={it.id}
+                    className="border-t border-border hover:bg-surface-2/40 transition-colors"
+                  >
+                    <td className="px-4 py-2.5">
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt=""
+                          className="w-10 h-10 rounded-md object-cover border border-border"
+                        />
                       ) : (
-                        <Microscope className="w-3.5 h-3.5 text-accent" />
+                        <div className="w-10 h-10 rounded-md bg-surface-2 border border-border" />
                       )}
-                      {it.analysis_type === "identify" ? "Identify" : "Detect"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-text font-medium">
-                    {it.predicted_label || "—"}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-text-muted tabular-nums">
-                    {it.confidence_score != null
-                      ? `${(it.confidence_score * 100).toFixed(1)}%`
-                      : "—"}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span
-                      className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-medium ${
-                        it.status === "completed"
-                          ? "bg-success/10 text-success"
-                          : it.status === "inconclusive"
-                          ? "bg-warning/10 text-warning"
-                          : it.status === "failed"
-                          ? "bg-error/10 text-error"
-                          : "bg-surface-2 text-text-muted"
-                      }`}
-                    >
-                      {it.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-text-muted text-xs whitespace-nowrap">
-                    {new Date(it.created_at).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      onClick={() => setConfirmId(it.id)}
-                      disabled={deleting === it.id}
-                      aria-label="Delete analysis"
-                      className="w-8 h-8 rounded-md grid place-items-center text-text-muted hover:text-error hover:bg-error/10 transition-colors disabled:opacity-40"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+                        {it.analysis_type === "identify" ? (
+                          <ScanLine className="w-3.5 h-3.5 text-primary" />
+                        ) : (
+                          <Microscope className="w-3.5 h-3.5 text-accent" />
+                        )}
+                        {it.analysis_type === "identify" ? "Identify" : "Detect"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="text-text font-medium">
+                        {it.predicted_label || "—"}
+                      </div>
+                      {it.model_display && (
+                        <div className="text-[11px] text-text-muted mt-0.5 truncate max-w-[200px]">
+                          {it.model_display}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-text-muted tabular-nums">
+                      {it.confidence_score != null
+                        ? `${(it.confidence_score * 100).toFixed(1)}%`
+                        : "—"}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-medium ${
+                          it.status === "completed"
+                            ? "bg-success/10 text-success"
+                            : it.status === "inconclusive"
+                            ? "bg-warning/10 text-warning"
+                            : it.status === "failed"
+                            ? "bg-error/10 text-error"
+                            : "bg-surface-2 text-text-muted"
+                        }`}
+                      >
+                        {it.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-text-muted text-xs whitespace-nowrap">
+                      {new Date(it.created_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => setConfirmId(it.id)}
+                        disabled={deleting === it.id}
+                        aria-label="Delete analysis"
+                        className="w-8 h-8 rounded-md grid place-items-center text-text-muted hover:text-error hover:bg-error/10 transition-colors disabled:opacity-40"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* ── Confirm delete modal ────────────────────────────── */}
+      {/* Confirm delete modal — unchanged */}
       {confirmId !== null && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"

@@ -5,11 +5,12 @@ import {
   Upload,
   Camera,
   X,
-  AlertCircle,
   CheckCircle2,
 } from "lucide-react";
 import api, { fixMediaUrl } from "../lib/api";
 import ResultCard from "../components/ui/ResultCard";
+import ErrorBanner from "../components/ui/ErrorBanner";
+import { useToast } from "../components/ui/Toast";
 
 export default function Detect() {
   const [file, setFile] = useState<File | null>(null);
@@ -20,6 +21,7 @@ export default function Detect() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const toast = useToast();
 
   function onFile(f: File | null) {
     setFile(f);
@@ -50,30 +52,56 @@ export default function Detect() {
       fd.append("image", file);
       const { data } = await api.post("/analyses/create/", fd);
       setResult(data);
+
+      // Success toast — contextual based on the result
+      if (
+        data.status === "completed" &&
+        data.predicted_label !== "Not a crop" &&
+        data.predicted_label !== "Unclear"
+      ) {
+        toast.success(
+          `${data.predicted_label}${data.crop_name ? ` — ${data.crop_name}` : ""}`,
+          "Analysis complete"
+        );
+      } else if (data.predicted_label === "Not a crop") {
+        toast.info("Not a crop — try a plant photo", "Analysis complete");
+      } else if (data.predicted_label === "Unclear") {
+        toast.warning(
+          "Couldn't identify a condition — try a clearer photo",
+          "Analysis complete"
+        );
+      } else {
+        toast.info("Analysis saved to your history", "Analysis complete");
+      }
     } catch (e: any) {
       const status = e?.response?.status;
       const body = e?.response?.data;
+      let msg = "Upload failed. Try again in a moment.";
+
       if (status === 400) {
         if (body && typeof body === "object") {
           const k = Object.keys(body)[0];
-          const msg = Array.isArray(body[k]) ? body[k][0] : String(body[k]);
-          setErr(`${k}: ${msg}`);
+          const v = Array.isArray(body[k]) ? body[k][0] : String(body[k]);
+          msg = `${k}: ${v}`;
         } else {
-          setErr("Invalid image. Use a JPEG, PNG, or WebP under 8MB.");
+          msg = "Invalid image. Use a JPEG, PNG, or WebP under 8MB.";
         }
       } else if (status === 401) {
-        setErr("Your session expired. Please sign in again.");
+        msg = "Your session expired. Please sign in again.";
       } else if (status === 413) {
-        setErr("The image is too large. Try a photo under 8MB.");
+        msg = "The image is too large. Try a photo under 8MB.";
       } else if (status === 429) {
-        setErr("Too many uploads. Wait a minute and try again.");
+        msg = "Too many uploads. Wait a minute and try again.";
       } else if (status === 500 || status === 502) {
-        setErr("AI service unavailable. Please try again in a moment.");
+        msg = "AI service unavailable. Please try again in a moment.";
       } else if (status === undefined) {
-        setErr("Can't reach the server. Check your connection and try again.");
+        msg = "Can't reach the server. Check your connection and try again.";
       } else {
-        setErr(`Upload failed (${status}). Try again in a moment.`);
+        msg = `Upload failed (${status}). Try again in a moment.`;
       }
+
+      setErr(msg);
+      toast.error(msg, "Upload failed");
     } finally {
       setLoading(false);
     }
@@ -81,6 +109,7 @@ export default function Detect() {
 
   return (
     <div className="max-w-4xl space-y-6">
+      {/* Header */}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Disease Detection</h1>
@@ -97,6 +126,7 @@ export default function Detect() {
         </Link>
       </div>
 
+      {/* Upload card */}
       <div className="rounded-lg border border-border bg-surface overflow-hidden">
         <div className="p-6 space-y-4">
           <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-text-muted font-medium">
@@ -172,16 +202,6 @@ export default function Detect() {
             className="hidden"
           />
 
-          {err && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 text-sm text-error bg-error/10 border border-error/30 rounded-lg px-3.5 py-2.5"
-            >
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{err}</span>
-            </div>
-          )}
-
           <div className="flex items-center gap-3 pt-2">
             <button
               onClick={submit}
@@ -202,6 +222,15 @@ export default function Detect() {
         </div>
       </div>
 
+      {/* Upload error — standard banner */}
+      {err && (
+        <ErrorBanner
+          title="Upload failed"
+          message={err}
+        />
+      )}
+
+      {/* Loading skeleton */}
       {loading && (
         <div className="rounded-lg border border-border bg-surface p-6 animate-pulse">
           <div className="flex gap-4">
@@ -215,6 +244,7 @@ export default function Detect() {
         </div>
       )}
 
+      {/* Result */}
       {result && (
         <div className="space-y-3">
           <div className="text-xs uppercase tracking-[0.15em] text-text-muted font-medium">
@@ -233,6 +263,8 @@ export default function Detect() {
             confidenceLevel={result.confidence_level}
             symptoms={result.symptoms}
             alternatives={result.alternatives}
+            modelVersion={result.model_version}
+            modelDisplay={result.model_display}
           />
           {result.status === "completed" &&
             result.predicted_label !== "Not a crop" &&

@@ -26,6 +26,14 @@ def run_analysis(user, analysis_type: str, image_file, crop_hint: str | None = N
         record.status = Analysis.Status.FAILED
         record.error_message = str(e)
         record.save()
+
+        # Notify the user — failed path
+        try:
+            from apps.notifications.service import notify_analysis_complete
+            notify_analysis_complete(user, record)
+        except Exception:
+            pass
+
         return record
 
     conf = float(result.get("confidence", 0.0))
@@ -55,5 +63,12 @@ def run_analysis(user, analysis_type: str, image_file, crop_hint: str | None = N
             record.status = Analysis.Status.COMPLETED
 
         record.save()
+
+    # Notify the user — success / inconclusive path
+    try:
+        from apps.notifications.service import notify_analysis_complete
+        notify_analysis_complete(user, record)
+    except Exception:
+        pass
 
     return record

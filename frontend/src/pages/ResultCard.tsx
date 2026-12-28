@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Leaf, Microscope } from "lucide-react";
 
 type Status = "completed" | "inconclusive" | "failed" | "pending";
 
@@ -9,6 +10,14 @@ type Props = {
   analysisType: "identify" | "detect";
   imageUrl?: string | null;
   createdAt?: string;
+  errorMessage?: string;
+  cropName?: string;
+  cropStatus?: string;
+  confidenceLevel?: string;
+  symptoms?: string;
+  alternatives?: string[];
+  modelVersion?: string;
+  modelDisplay?: string;
 };
 
 function statusStyle(status: Status) {
@@ -50,6 +59,33 @@ function confidenceColor(conf: number) {
   return "bg-error";
 }
 
+function cropStatusLabel(s: string | undefined): string | null {
+  if (!s) return null;
+  switch (s) {
+    case "healthy":
+      return "Healthy";
+    case "disease":
+      return "Disease";
+    case "pest_damage":
+      return "Pest damage";
+    case "nutrient_deficiency":
+      return "Nutrient deficiency";
+    case "environmental_stress":
+      return "Environmental stress";
+    case "unclear":
+      return "Unclear";
+    default:
+      return s;
+  }
+}
+
+/** Context-aware heading for the model's description text. */
+function observationHeading(cropStatus: string | undefined): string {
+  if (cropStatus === "healthy") return "What's visible";
+  if (cropStatus === "unclear" || !cropStatus) return "What the AI described";
+  return "Observed symptoms";
+}
+
 export default function ResultCard({
   label,
   confidence,
@@ -57,12 +93,24 @@ export default function ResultCard({
   analysisType,
   imageUrl,
   createdAt,
+  errorMessage,
+  cropName,
+  cropStatus,
+  confidenceLevel,
+  symptoms,
+  alternatives,
+  modelVersion,
+  modelDisplay,
 }: Props) {
   const s = statusStyle(status);
   const pct = confidence != null ? Math.round(confidence * 100) : null;
+  const statusLabel = cropStatusLabel(cropStatus);
+  const isNotCrop = label === "Not a crop";
+  const isUnclear = label === "Unclear";
 
   return (
     <div className="rounded-lg border border-border bg-surface overflow-hidden">
+      {/* Header */}
       <div className="flex items-start gap-4 p-5">
         {imageUrl && (
           <img
@@ -73,7 +121,12 @@ export default function ResultCard({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <span className="text-xs uppercase tracking-wide text-text-muted">
+            <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wide text-text-muted">
+              {analysisType === "identify" ? (
+                <Leaf className="w-3.5 h-3.5 text-primary" />
+              ) : (
+                <Microscope className="w-3.5 h-3.5 text-accent" />
+              )}
               {analysisType === "identify" ? "Crop identified" : "Disease detected"}
             </span>
             <span
@@ -81,10 +134,27 @@ export default function ResultCard({
             >
               {s.badge}
             </span>
+            {statusLabel && !isNotCrop && !isUnclear && (
+              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-2 text-text-muted border border-border font-medium">
+                {statusLabel}
+              </span>
+            )}
           </div>
-          <div className="text-xl font-semibold text-text truncate">
+
+          <div
+            className={`text-xl font-semibold truncate ${
+              isNotCrop || isUnclear ? "text-text-muted italic" : "text-text"
+            }`}
+          >
             {label || "No prediction"}
           </div>
+
+          {cropName && analysisType === "detect" && !isNotCrop && (
+            <div className="text-xs text-text-muted mt-0.5">
+              Crop: <span className="text-text font-medium">{cropName}</span>
+            </div>
+          )}
+
           {createdAt && (
             <div className="text-xs text-text-muted mt-1">
               {new Date(createdAt).toLocaleString()}
@@ -93,10 +163,18 @@ export default function ResultCard({
         </div>
       </div>
 
-      {pct != null && (
-        <div className="px-5 pb-5">
+      {/* Confidence bar */}
+      {pct != null && pct > 0 && !isNotCrop && (
+        <div className="px-5 pb-4">
           <div className="flex items-center justify-between text-xs text-text-muted mb-1.5">
-            <span>Confidence</span>
+            <span>
+              Confidence
+              {confidenceLevel && (
+                <span className="ml-1 text-text-muted/70">
+                  ({confidenceLevel})
+                </span>
+              )}
+            </span>
             <span className="font-mono text-text tabular-nums">{pct}%</span>
           </div>
           <div className="w-full h-2 rounded-full bg-surface-2 overflow-hidden">
@@ -108,10 +186,62 @@ export default function ResultCard({
         </div>
       )}
 
-      <div className="px-5 py-3 bg-surface-2 border-t border-border flex items-center justify-between gap-2">
-        <p className="text-xs text-text-muted">
-          AI-assisted result — not a diagnosis. Always confirm before acting.
-        </p>
+      {/* Description / symptoms — heading adapts to the result type */}
+      {symptoms && !isNotCrop && (
+        <div className="px-5 pb-4">
+          <div className="text-xs uppercase tracking-wider text-text-muted mb-1.5 font-medium">
+            {observationHeading(cropStatus)}
+          </div>
+          <p className="text-sm text-text leading-relaxed">{symptoms}</p>
+        </div>
+      )}
+
+      {/* Alternatives */}
+      {alternatives && alternatives.length > 0 && !isNotCrop && (
+        <div className="px-5 pb-4">
+          <div className="text-xs uppercase tracking-wider text-text-muted mb-1.5 font-medium">
+            {isUnclear ? "Possibly" : "Also consider"}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {alternatives.map((a, i) => (
+              <span
+                key={i}
+                className="text-xs px-2 py-1 rounded-md bg-surface-2 border border-border text-text-muted"
+              >
+                {a}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Error banner */}
+      {status === "failed" && errorMessage && (
+        <div className="px-5 pb-4">
+          <div className="flex items-start gap-2 text-sm text-error bg-error/10 border border-error/30 rounded-md px-3 py-2">
+            <span>{errorMessage}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Footer — disclaimer + model + view history */}
+      <div className="px-5 py-3 bg-surface-2 border-t border-border flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 text-xs text-text-muted min-w-0">
+          <p className="truncate">
+            AI-assisted result — not a diagnosis. Always confirm before acting.
+          </p>
+          {modelDisplay && (
+            <>
+              <span className="text-border shrink-0">·</span>
+              <span
+                className="truncate max-w-[200px] shrink-0"
+                title={modelVersion ? `Full model ID: ${modelVersion}` : undefined}
+              >
+                {modelDisplay}
+              </span>
+            </>
+          )}
+        </div>
         <Link
           to="/history"
           className="text-xs text-primary font-medium hover:underline shrink-0"

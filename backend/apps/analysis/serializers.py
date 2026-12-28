@@ -4,6 +4,7 @@ from .models import Analysis
 
 class AnalysisSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
+    model_display = serializers.CharField(read_only=True)
 
     class Meta:
         model = Analysis
@@ -16,6 +17,7 @@ class AnalysisSerializer(serializers.ModelSerializer):
             "confidence_score",
             "confidence_level",
             "model_version",
+            "model_display",
             "crop_name",
             "crop_status",
             "symptoms",
@@ -37,7 +39,6 @@ class AnalysisSerializer(serializers.ModelSerializer):
 class AnalysisCreateSerializer(serializers.Serializer):
     analysis_type = serializers.ChoiceField(choices=["identify", "detect"])
     image = serializers.ImageField()
-    # Optional crop hint from the UI — improves accuracy and skips stage-1 VLM call
     crop = serializers.CharField(required=False, allow_blank=True, max_length=120)
 
     def validate_image(self, value):

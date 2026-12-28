@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { AlertCircle, Leaf, Microscope, CheckCircle2, HelpCircle } from "lucide-react";
+import { AlertCircle, Leaf, Microscope, HelpCircle, Cpu } from "lucide-react";
 
 type Status = "completed" | "inconclusive" | "failed" | "pending";
 
@@ -16,6 +16,8 @@ type Props = {
   confidenceLevel?: string;
   symptoms?: string;
   alternatives?: string[];
+  modelVersion?: string | null;
+  modelDisplay?: string | null;
 };
 
 function statusStyle(status: Status) {
@@ -90,12 +92,15 @@ export default function ResultCard({
   confidenceLevel,
   symptoms,
   alternatives,
+  modelVersion,
+  modelDisplay,
 }: Props) {
   const s = statusStyle(status);
   const pct = confidence != null ? Math.round(confidence * 100) : null;
   const statusLabel = cropStatusLabel(cropStatus);
   const isNotCrop = label === "Not a crop";
   const isUnclear = label === "Unclear";
+  const modelText = modelDisplay || modelVersion || null;
 
   return (
     <div className="rounded-lg border border-border bg-surface overflow-hidden">
@@ -145,11 +150,19 @@ export default function ResultCard({
             </div>
           )}
 
-          {createdAt && (
-            <div className="text-xs text-text-muted mt-1">
-              {new Date(createdAt).toLocaleString()}
-            </div>
-          )}
+          <div className="flex items-center gap-3 flex-wrap mt-1">
+            {createdAt && (
+              <div className="text-xs text-text-muted">
+                {new Date(createdAt).toLocaleString()}
+              </div>
+            )}
+            {modelText && (
+              <div className="inline-flex items-center gap-1 text-[11px] text-text-muted">
+                <Cpu className="w-3 h-3" />
+                {modelText}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
