@@ -230,10 +230,13 @@ class HealthView(APIView):
 
     - No authentication
     - No database query (won't wake Neon or burn compute hours)
-    - Returns 200 {"status": "ok"}
+    - Responds to both GET and HEAD → 200
     """
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
 
     def get(self, request):
         return Response({"status": "ok"})
+
+    def head(self, request):
+        return Response(status=status.HTTP_200_OK)
