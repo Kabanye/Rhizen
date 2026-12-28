@@ -5,6 +5,7 @@ from .views import (
     ChangePasswordView,
     CheckAvailabilityView,
     DeleteAccountView,
+    HealthView,
     LoginView,
     MeView,
     NotificationPrefsView,
@@ -22,4 +23,5 @@ urlpatterns = [
     path("notification-prefs/", NotificationPrefsView.as_view()),
     path("change-password/", ChangePasswordView.as_view()),
     path("account/", DeleteAccountView.as_view()),
+    path("health/", HealthView.as_view()),
 ]

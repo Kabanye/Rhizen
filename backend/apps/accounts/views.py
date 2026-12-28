@@ -222,3 +222,18 @@ class DeleteAccountView(APIView):
         log_action(request, "account_delete", "Soft-deleted account", user=user)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class HealthView(APIView):
+    """
+    Lightweight liveness probe for UptimeRobot / Render.
+
+    - No authentication
+    - No database query (won't wake Neon or burn compute hours)
+    - Returns 200 {"status": "ok"}
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({"status": "ok"})
